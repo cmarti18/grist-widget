@@ -910,6 +910,7 @@ const COL_W = 80;
 const HEADER_H = 28;
 const ROW_H = { empty:28, task:32, jalon:44 };
 const MIN_BAR_W = 4;
+const BOTTOM_PAD = 48;
 const JALON_HALF = 9.9;
 
 /* Abscisse (px) d'un instant exprimé en jours (entier = début de ce jour, +0.5 = midi). */
@@ -1442,7 +1443,7 @@ function draw(records,mappings) {
           const x = Math.round(xOfDay(units,day+0.5));
 
           height = ROW_H.jalon;
-          content = `<div class="jalon-cell" style="left:${x}px"><div class="jalon-label">${taskName}</div><div class="jalon-mark"></div></div>`;
+          content = `<div class="jalon-cell" style="left:${x}px"><div class="jalon-label">${taskName}</div><div class="jalon-mark" style="background:${stateColor(record.state)}"></div></div>`;
 
           layout.set(String(record.id),{
             left:x-JALON_HALF, right:x+JALON_HALF,
@@ -1495,7 +1496,7 @@ function draw(records,mappings) {
   body.style.height = `${y-HEADER_H}px`;
 
   canvas.style.width = `${totalWidth}px`;
-  canvas.style.height = `${y}px`;
+  canvas.style.height = `${y+BOTTOM_PAD}px`;
 
   drawDependencies(layout, totalWidth, y, currentRecords);
 
