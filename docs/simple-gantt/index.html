@@ -1228,6 +1228,53 @@ function describeValue(value) {
   }
 }
 
+/* Grist fournit au widget le texte AFFICHÉ des colonnes de références (par exemple « E0060- Étude »),
+   pas leur numéro de ligne. Pour que les dépendances ne dépendent pas de la colonne choisie pour le nom
+   des tâches, on relit aussi la colonne des prédécesseurs avec les vrais numéros de ligne
+   (option expandRefs:false) et on relie les tâches par numéro. Les noms ne servent qu'en secours. */
+let rawPredecessors = new Map();
+let rawPredecessorsRequest = 0;
+
+function predecessorSource(record) {
+  return rawPredecessors.has(record.id) ? rawPredecessors.get(record.id) : record.predecesseur;
+}
+
+async function loadRawPredecessors(column) {
+  const request = ++rawPredecessorsRequest;
+
+  if (!column || typeof grist.fetchSelectedTable !== "function") {
+    rawPredecessors = new Map();
+    return;
+  }
+
+  try {
+    const table = await grist.fetchSelectedTable({ expandRefs:false, format:"rows" });
+
+    if (request !== rawPredecessorsRequest) return;
+
+    const map = new Map();
+
+    if (Array.isArray(table)) {
+      table.forEach(row => {
+        if (row && row.id !== undefined && Object.prototype.hasOwnProperty.call(row,column)) {
+          map.set(row.id,row[column]);
+        }
+      });
+    } else if (table && Array.isArray(table.id) && Array.isArray(table[column])) {
+      table.id.forEach((id,index) => map.set(id,table[column][index]));
+    }
+
+    rawPredecessors = map;
+  } catch (err) {
+    if (request !== rawPredecessorsRequest) return;
+
+    console.warn("Numéros de ligne des prédécesseurs indisponibles, utilisation des noms.", err);
+    rawPredecessors = new Map();
+  }
+
+  if (showDependencies && currentRecords.length) draw(currentRecords,FIXED_MAPPINGS);
+}
+
 /* Construit la liste des liens {from, to} : from doit finir avant que to commence.
    edges.unresolved contient les références qui ne correspondent à aucune tâche. */
 function buildDependencyEdges(records) {
@@ -1244,7 +1291,7 @@ function buildDependencyEdges(records) {
   edges.unresolved = [];
 
   records.forEach(record => {
-    parseRefList(record.predecesseur).forEach(ref => {
+    parseRefList(predecessorSource(record)).forEach(ref => {
       const from = typeof ref === "number" ? byId.get(String(ref)) : byName.get(normalizeName(ref));
 
       if (!from) {
@@ -1310,11 +1357,11 @@ function drawDependencies(layout, width, height, records) {
   if (!showDependencies) return;
 
   const column = (gristMappings && gristMappings.predecesseur) || "predecesseur";
-  const filled = records.filter(record => hasLinkValue(record.predecesseur));
+  const filled = records.filter(record => hasLinkValue(predecessorSource(record)));
 
   if (!filled.length) {
     setDependenciesInfo(
-      `Aucune dépendance : la colonne « ${column} » est vide pour toutes les lignes (valeur lue sur la première ligne : ${describeValue(records[0] && records[0].predecesseur)}). ` +
+      `Aucune dépendance : la colonne « ${column} » est vide pour toutes les lignes (valeur lue sur la première ligne : ${describeValue(records[0] && predecessorSource(records[0]))}). ` +
       "Vérifiez que c'est bien elle qui contient les prédécesseurs."
     );
     return;
@@ -1324,7 +1371,7 @@ function drawDependencies(layout, width, height, records) {
 
   if (!edges.length) {
     setDependenciesInfo(
-      `Aucune tâche ne correspond aux valeurs de « ${column} » (exemple : ${describeValue(edges.unresolved[0] ?? filled[0].predecesseur)}). ` +
+      `Aucune tâche ne correspond aux valeurs de « ${column} » (exemple : ${describeValue(edges.unresolved[0] ?? predecessorSource(filled[0]))}). ` +
       "Les valeurs doivent être des numéros de ligne ou des noms identiques à ceux de la colonne « tâche »."
     );
     return;
@@ -1550,6 +1597,8 @@ function onGristRecords(records,mappings) {
   clearWidgetError();
   updateDateRange(normalized);
   draw(normalized,FIXED_MAPPINGS);
+
+  loadRawPredecessors(mappings && mappings.predecesseur);
 
   if (statesPanelOpen) {
     const settings = effectiveStateSettings();
