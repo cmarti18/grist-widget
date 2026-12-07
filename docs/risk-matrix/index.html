@@ -86,7 +86,7 @@ function esc(s) {
 grist.ready({
   requiredAccess: "read table",
   columns: [
-     'Code', {name: 'Libelle', title: 'Libellé', optional: true}, 'Probabilite', 'Impact'
+     'Code', {name: 'Legende', title: 'Légende', optional: true}, 'Probabilite', 'Impact'
   ]
 });
 
@@ -109,7 +109,7 @@ grist.onRecords(function(records) {
     const mapped = grist.mapColumnNames(record);
     if (!mapped) return;
 
-    // La colonne Libelle est-elle mappée ? (clé présente, même si la valeur est vide)
+    // La colonne Légende est-elle mappée ? (clé présente, même si la valeur est vide)
     if (mapped.Libelle !== undefined) libelleMappe = true;
 
     // Légende : une ligne par risque ayant un code
