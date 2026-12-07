@@ -16,6 +16,16 @@ table, tr, th,td {
   text-align: center;
   margin: 0; padding: 0;
 }
+#legende {
+  margin-top: 12px;
+  font-weight: normal;
+}
+#legende div {
+  margin: 2px 0;
+}
+#legende b {
+  font-weight: 700;
+}
 </style>
 </head>
 
@@ -30,41 +40,55 @@ table, tr, th,td {
       <td style="width:120px; background-color: #DCE6F1;">4- Majeur</td>
    </tr>
    <tr style="height:30px;">
-      <td id="" style="background-color: #DCE6F1;">4- Tr&egrave;s forte</td>
+      <td style="background-color: #DCE6F1;">4- Tr&egrave;s forte</td>
       <td id="p4i1" style="background-color: #FEF86C;"></td>
       <td id="p4i2" style="background-color: orange;"></td>
       <td id="p4i3" style="background-color: tomato;"></td>
       <td id="p4i4" style="background-color: tomato;"></td>
     </tr>
     <tr style="height:30px;">
-      <td id="" style="background-color: #DCE6F1;">3- Forte</td>
-      <td id="p3i1" style="background-color: #FEF86C	;"></td>
+      <td style="background-color: #DCE6F1;">3- Forte</td>
+      <td id="p3i1" style="background-color: #FEF86C;"></td>
       <td id="p3i2" style="background-color: #FEF86C;"></td>
       <td id="p3i3" style="background-color: orange;"></td>
       <td id="p3i4" style="background-color: tomato;"></td>
     </tr>
     <tr style="height:30px;">
-      <td id="" style="background-color: #DCE6F1;">2- Moyenne</td>
+      <td style="background-color: #DCE6F1;">2- Moyenne</td>
       <td id="p2i1" style="background-color: lightgreen;"></td>
       <td id="p2i2" style="background-color: #FEF86C;"></td>
       <td id="p2i3" style="background-color: #FEF86C;"></td>
       <td id="p2i4" style="background-color: orange;"></td>
     </tr>
     <tr style="height:30px;">
-      <td id="" style="background-color: #DCE6F1;">1- Faible</td>
+      <td style="background-color: #DCE6F1;">1- Faible</td>
       <td id="p1i1" style="background-color: lightgreen;"></td>
       <td id="p1i2" style="background-color: lightgreen;"></td>
       <td id="p1i3" style="background-color: #FEF86C;"></td>
       <td id="p1i4" style="background-color: #FEF86C;"></td>
     </tr>
- 
   </tbody>
 </table>
 
-<script>
-// Mapping des colonnes
+<!-- Légende : "Code : Libellé" -->
+<div id="legende" style="display:none;"></div>
 
-grist.ready({columns: ['Code', 'Probabilite', 'Impact'], requiredAccess: 'read table'});
+<script>
+// Échappe le texte avant de l'insérer dans du HTML
+function esc(s) {
+  return String(s == null ? "" : s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+grist.ready({
+  requiredAccess: "read table",
+  columns: [
+     'Code', {name: 'Libelle', title: 'Libellé', optional: true}, 'Probabilite', 'Impact'
+  ]
+});
 
 grist.onRecords(function(records) {
 
@@ -72,32 +96,62 @@ grist.onRecords(function(records) {
   for (let p = 1; p <= 4; p++) {
     for (let i = 1; i <= 4; i++) {
       const cell = document.getElementById(`p${p}i${i}`);
-      if (cell) cell.innerText = ""; 
+      if (cell) cell.innerHTML = "";
     }
   }
-  
+
+  const legendeDiv = document.getElementById('legende');
+  const lignesLegende = [];
+  let libelleMappe = false;
+
   records.forEach(record => {
-    //const { Code, Probabilite, Impact } = record.fields;
-    //if (!Code || !Probabilite || !Impact) return;
+
     const mapped = grist.mapColumnNames(record);
+    if (!mapped) return;
+
+    // La colonne Libelle est-elle mappée ? (clé présente, même si la valeur est vide)
+    if (mapped.Libelle !== undefined) libelleMappe = true;
+
+    // Légende : une ligne par risque ayant un code
+    if (mapped.Code) {
+      lignesLegende.push({ code: String(mapped.Code), libelle: mapped.Libelle });
+    }
+
+    // Placement dans la matrice
+    if (mapped.Probabilite == null || mapped.Impact == null) return;
 
     const pNum = parseInt(mapped.Probabilite.toString().charAt(0), 10);
     const iNum = parseInt(mapped.Impact.toString().charAt(0), 10);
 
     if (isNaN(pNum) || isNaN(iNum)) return;
 
-    const cellId = `p${pNum}i${iNum}`;
-    const cell = document.getElementById(cellId);
+    const cell = document.getElementById(`p${pNum}i${iNum}`);
 
     if (cell) {
-      const current = cell.innerHTML;
-      //cell.innerHTML = current ? current + "<br>" + mapped.Code : mapped.Code;
-      cell.textContent = current ? current + "\n" + mapped.Code : mapped.Code;
-    } else {
-      document.getElementById('debug').innerText = "Mauvais Id de cellule";
+      const titre = mapped.Libelle ? ` title="${esc(mapped.Libelle)}"` : "";
+      const span = `<span${titre}>${esc(mapped.Code)}</span>`;
+      cell.innerHTML = cell.innerHTML ? cell.innerHTML + "<br>" + span : span;
     }
   });
+
+  // Tri naturel par code (R2 avant R10)
+  lignesLegende.sort((a, b) =>
+    a.code.localeCompare(b.code, 'fr', { numeric: true, sensitivity: 'base' })
+  );
+
+  // Pas de colonne Libelle mappée : pas de légende du tout
+  if (!libelleMappe || lignesLegende.length === 0) {
+    legendeDiv.innerHTML = "";
+    legendeDiv.style.display = "none";
+    return;
+  }
+
+  legendeDiv.style.display = "block";
+  legendeDiv.innerHTML = "<div><u>Légende :</u></div>" + lignesLegende
+    .map(l => `<div><b>${esc(l.code)}</b> : ${esc(l.libelle)}</div>`)
+    .join("");
 });
 </script>
 
 </body>
+</html>
