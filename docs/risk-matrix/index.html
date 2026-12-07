@@ -70,7 +70,7 @@ table, tr, th,td {
   </tbody>
 </table>
 
-<!-- Légende : "Code : Libellé" -->
+<!-- Légende : "Code : Légende" -->
 <div id="legende" style="display:none;"></div>
 
 <script>
@@ -86,7 +86,7 @@ function esc(s) {
 grist.ready({
   requiredAccess: "read table",
   columns: [
-     'Code', {name: 'Libelle', title: 'Légende', optional: true}, 'Probabilite', 'Impact'
+     'Code', {name: 'Legende', title: 'Légende', optional: true}, 'Probabilite', 'Impact'
   ]
 });
 
@@ -102,19 +102,19 @@ grist.onRecords(function(records) {
 
   const legendeDiv = document.getElementById('legende');
   const lignesLegende = [];
-  let libelleMappe = false;
+  let legendeMappee = false;
 
   records.forEach(record => {
 
     const mapped = grist.mapColumnNames(record);
     if (!mapped) return;
 
-    // La colonne Libelle est-elle mappée ? (clé présente, même si la valeur est vide)
-    if (mapped.Libelle !== undefined) libelleMappe = true;
+    // La colonne Legende est-elle mappée ? (clé présente, même si la valeur est vide)
+    if (mapped.Legende !== undefined) legendeMappee = true;
 
     // Légende : une ligne par risque ayant un code
     if (mapped.Code) {
-      lignesLegende.push({ code: String(mapped.Code), libelle: mapped.Libelle });
+      lignesLegende.push({ code: String(mapped.Code), legende: mapped.Legende });
     }
 
     // Placement dans la matrice
@@ -128,7 +128,7 @@ grist.onRecords(function(records) {
     const cell = document.getElementById(`p${pNum}i${iNum}`);
 
     if (cell) {
-      const titre = mapped.Libelle ? ` title="${esc(mapped.Libelle)}"` : "";
+      const titre = mapped.Legende ? ` title="${esc(mapped.Legende)}"` : "";
       const span = `<span${titre}>${esc(mapped.Code)}</span>`;
       cell.innerHTML = cell.innerHTML ? cell.innerHTML + "<br>" + span : span;
     }
@@ -139,8 +139,8 @@ grist.onRecords(function(records) {
     a.code.localeCompare(b.code, 'fr', { numeric: true, sensitivity: 'base' })
   );
 
-  // Pas de colonne Libelle mappée : pas de légende du tout
-  if (!libelleMappe || lignesLegende.length === 0) {
+  // Pas de colonne Legende mappée : pas de légende du tout
+  if (!legendeMappee || lignesLegende.length === 0) {
     legendeDiv.innerHTML = "";
     legendeDiv.style.display = "none";
     return;
@@ -148,7 +148,7 @@ grist.onRecords(function(records) {
 
   legendeDiv.style.display = "block";
   legendeDiv.innerHTML = "<div><u>Légende :</u></div>" + lignesLegende
-    .map(l => `<div><b>${esc(l.code)}</b> : ${esc(l.libelle)}</div>`)
+    .map(l => `<div><b>${esc(l.code)}</b> : ${esc(l.legende)}</div>`)
     .join("");
 });
 </script>
