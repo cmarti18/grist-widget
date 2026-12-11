@@ -427,6 +427,8 @@ grist.ready({
 });
 
 let scale = "month";
+const VALID_SCALES = ["year","quarter","month","week","day"];
+let scaleLoaded = false;
 let currentRecords = [];
 let currentMappings = FIXED_MAPPINGS;
 let gristMappings = null;
@@ -777,8 +779,26 @@ function handleDateRangeChange(changedField) {
   draw(currentRecords,FIXED_MAPPINGS);
 }
 
+/* Enregistre l'échelle choisie dans les options du widget (donc dans le document Grist).
+   Un échec (par exemple droits en lecture seule) est sans conséquence : l'échelle reste utilisable. */
+async function persistScale(value) {
+  try {
+    const setOption = typeof grist.setOption === "function"
+      ? grist.setOption.bind(grist)
+      : (grist.widgetApi && typeof grist.widgetApi.setOption === "function"
+          ? grist.widgetApi.setOption.bind(grist.widgetApi)
+          : null);
+
+    if (setOption) await setOption("scale", value);
+  } catch (err) {
+    console.warn("Échelle non enregistrée", err);
+  }
+}
+
 document.getElementById("scale").addEventListener("change", e => {
   scale = e.target.value;
+  scaleLoaded = true;
+  persistScale(scale);
   draw(currentRecords,FIXED_MAPPINGS);
 });
 
@@ -1613,7 +1633,26 @@ grist.onRecords((records,mappings) => onGristRecords(records,mappings));
 /* Réglages des états enregistrés dans le document. Pendant une modification en cours
    (enregistrement en attente), on ignore l'écho pour ne pas écraser la saisie. */
 grist.onOptions(options => {
-  if (statesSaveTimer) return;
+  /* L'échelle enregistrée n'est lue qu'au chargement : un changement fait ensuite par un autre
+     utilisateur ne modifie pas l'écran de celui qui consulte le graphique. */
+  let scaleChanged = false;
+
+  if (!scaleLoaded) {
+    scaleLoaded = true;
+
+    const saved = options && options.scale;
+
+    if (VALID_SCALES.includes(saved) && saved !== scale) {
+      scale = saved;
+      document.getElementById("scale").value = saved;
+      scaleChanged = true;
+    }
+  }
+
+  if (statesSaveTimer) {
+    if (scaleChanged && currentRecords.length) draw(currentRecords,FIXED_MAPPINGS);
+    return;
+  }
 
   storedStateSettings = sanitizeStateSettings(options && options.stateSettings);
 
