@@ -379,7 +379,7 @@ body {
   </div>
 
   <div class="st-footer">
-    <span id="states-save-info">Enregistré automatiquement dans le document</span>
+    <span id="states-save-info">Les réglages se conservent avec le bouton « Enregistrer » de Grist, au-dessus du widget.</span>
     <span><button type="button" id="states-reset">Réinitialiser</button><button type="button" id="states-close">Fermer</button></span>
   </div>
 </div>
@@ -779,9 +779,32 @@ function handleDateRangeChange(changedField) {
   draw(currentRecords,FIXED_MAPPINGS);
 }
 
-/* Enregistre l'échelle choisie dans les options du widget (donc dans le document Grist).
-   Un échec (par exemple droits en lecture seule) est sans conséquence : l'échelle reste utilisable. */
+/* L'échelle est un choix personnel : elle est gardée dans le navigateur, sans rien à enregistrer.
+   Si le navigateur refuse le stockage, on retombe sur les options du widget, qui ne sont
+   conservées qu'avec le bouton « Enregistrer » de Grist. */
+const SCALE_STORAGE_KEY = "simple-gantt:scale";
+
+function readStoredScale() {
+  try {
+    const value = window.localStorage.getItem(SCALE_STORAGE_KEY);
+    return VALID_SCALES.includes(value) ? value : null;
+  } catch (err) {
+    return null;
+  }
+}
+
+function writeStoredScale(value) {
+  try {
+    window.localStorage.setItem(SCALE_STORAGE_KEY, value);
+    return true;
+  } catch (err) {
+    return false;
+  }
+}
+
 async function persistScale(value) {
+  if (writeStoredScale(value)) return;
+
   try {
     const setOption = typeof grist.setOption === "function"
       ? grist.setOption.bind(grist)
@@ -793,6 +816,15 @@ async function persistScale(value) {
   } catch (err) {
     console.warn("Échelle non enregistrée", err);
   }
+}
+
+/* Échelle de la dernière session : prioritaire sur celle des options du document. */
+const storedScale = readStoredScale();
+
+if (storedScale) {
+  scale = storedScale;
+  scaleLoaded = true;
+  document.getElementById("scale").value = storedScale;
 }
 
 document.getElementById("scale").addEventListener("change", e => {
@@ -1172,7 +1204,7 @@ function persistStateSettings(settings) {
       if (!setOption) throw new Error("grist.setOption indisponible");
 
       await setOption("stateSettings", settings);
-      setStatesSaveInfo("Enregistré automatiquement dans le document");
+      setStatesSaveInfo("Modifié : cliquez sur « Enregistrer » (au-dessus du widget) pour conserver ces réglages.");
     } catch (err) {
       console.warn("Réglages des états non enregistrés", err);
       setStatesSaveInfo("Non enregistré : les réglages seront perdus au rechargement (droits insuffisants ?)");
