@@ -1,1 +1,170 @@
 
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Matrice d'Eisenhower</title>
+<script src="https://docs.getgrist.com/grist-plugin-api.js"></script>
+<style>
+body { font-family: Arial, Helvetica, sans-serif; font-size: 12px; color: #222; margin: 8px; }
+table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+th, td { border: 1px solid gray; padding: 6px; }
+th { background: #DCE6F1; }
+th.cote { width: 110px; }
+td { vertical-align: top; height: 140px; overflow-wrap: anywhere; }
+h2 { font-size: 13px; margin: 0 0 6px; }
+#q11 { background: #FFC4B8; }  /* urgent et important */
+#q01 { background: #CDEFC4; }  /* important, non urgent */
+#q10 { background: #FFF6A8; }  /* urgent, non important */
+#q00 { background: #E8E8E8; }  /* ni l'un ni l'autre */
+.tache { display: block; width: 100%; text-align: left; font: inherit; color: inherit;
+  background: none; border: 0; padding: 2px 0; cursor: pointer; }
+.tache.choisie { font-weight: bold; text-decoration: underline; }
+#message:empty, #compte:empty { display: none; }
+#message, #compte, #reglages { margin: 8px 0; }
+#reglages label { display: block; margin: 4px 0; }
+#reglages input { width: 3em; }
+</style>
+</head>
+<body>
+
+<div id="message"></div>
+
+<table>
+  <tr>
+    <th class="cote"></th>
+    <th>Urgent</th>
+    <th>Non urgent</th>
+  </tr>
+  <tr>
+    <th>Important</th>
+    <td id="q11"><h2>Faire maintenant</h2><div></div></td>
+    <td id="q01"><h2>Planifier</h2><div></div></td>
+  </tr>
+  <tr>
+    <th>Non important</th>
+    <td id="q10"><h2>Mettre en attente</h2><div></div></td>
+    <td id="q00"><h2>Supprimer si possible</h2><div></div></td>
+  </tr>
+</table>
+
+<div id="compte"></div>
+
+<button id="ouvrir">⚙ Réglages</button>
+
+<div id="reglages" hidden>
+  <label>Urgent si la priorité va de 1 à <input type="number" id="seuilUrgence" min="1" max="9"></label>
+  <label>Important si l'importance va de 1 à <input type="number" id="seuilImportance" min="1" max="9"></label>
+  <p>Les valeurs des champs associés (priorité et importance) doivent commencer par un chiffre.</p>
+</div>
+
+<script>
+// Réglages par défaut (1 = le plus haut)
+const reglages = { seuilUrgence: 2, seuilImportance: 1 };
+let lignes = [];
+
+// Renvoie true (haut), false (bas) ou null (vide ou non reconnu)
+function niveau(v, seuil) {
+  if (v === true || v === false) return v;
+  const t = String(v == null ? "" : v).trim().toLowerCase();
+  const n = parseInt(t, 10);              // accepte 1, "1- Haute"...
+  if (!isNaN(n)) return n >= 1 ? n <= seuil : null;
+  if (/^(oui|urgent|important|haut|fort|élevé)/.test(t)) return true;
+  if (/^(non|pas |peu |bas|faible)/.test(t)) return false;
+  return null;
+}
+
+let idChoisi = null;
+
+function surligner() {
+  document.querySelectorAll(".tache").forEach(b =>
+    b.classList.toggle("choisie", Number(b.dataset.id) === idChoisi));
+}
+
+grist.ready({
+  requiredAccess: "read table",
+  allowSelectBy: true,
+  onEditOptions: () => { document.getElementById("reglages").hidden = false; },
+  columns: [
+    { name: "Tache", title: "Tâche" },
+    { name: "Urgence", title: "Priorité" },
+    { name: "Importance", title: "Importance" },
+    { name: "Detail", title: "Détail (info-bulle)", optional: true }
+  ]
+});
+
+grist.onOptions(function (options) {
+  for (const cle in reglages) {
+    if (options && options[cle]) reglages[cle] = options[cle];
+    document.getElementById(cle).value = reglages[cle];
+  }
+  afficher();
+});
+
+for (const cle in reglages) {
+  const champ = document.getElementById(cle);
+  champ.value = reglages[cle];
+  champ.onchange = () => {
+    reglages[cle] = Number(champ.value);
+    grist.setOption(cle, reglages[cle]);
+    afficher();
+  };
+}
+document.getElementById("ouvrir").onclick = () => {
+  const panneau = document.getElementById("reglages");
+  panneau.hidden = !panneau.hidden;
+};
+
+grist.onRecords(function (records) {
+  lignes = records;
+  afficher();
+});
+
+function afficher() {
+  document.querySelectorAll("td > div").forEach(d => d.replaceChildren());
+  const message = document.getElementById("message");
+  message.textContent = "";
+  let nonClassees = 0;
+
+  for (const record of lignes) {
+    const m = grist.mapColumnNames(record);
+    if (!m) {
+      message.textContent = "Associez les colonnes Tâche, Priorité et Importance dans les options du widget.";
+      return;
+    }
+    if (!m.Tache) continue;
+
+    const u = niveau(m.Urgence, reglages.seuilUrgence);
+    const i = niveau(m.Importance, reglages.seuilImportance);
+    if (u === null || i === null) {
+      nonClassees++;
+      continue;
+    }
+
+    const bouton = document.createElement("button");
+    bouton.className = "tache";
+    bouton.dataset.id = record.id;
+    bouton.textContent = m.Tache;
+    if (m.Detail) bouton.title = m.Detail;
+    bouton.onclick = () => {
+      idChoisi = record.id;
+      surligner();
+      grist.setCursorPos({ rowId: record.id });
+    };
+    document.querySelector(`#q${+u}${+i} > div`).appendChild(bouton);
+  }
+
+  document.getElementById("compte").textContent = nonClassees
+    ? "Tâches non affichées dans la matrice (importance ou priorité non renseignées) : " + nonClassees : "";
+  surligner();
+}
+
+// Suit la ligne sélectionnée dans Grist
+grist.onRecord(function (record) {
+  idChoisi = record ? record.id : null;
+  surligner();
+});
+</script>
+</body>
+</html>
